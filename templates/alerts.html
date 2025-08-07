@@ -1,0 +1,233 @@
+{% extends 'base.html' %}
+{% block title %}入侵警报{% endblock %}
+{% block content %}
+<main class="container mx-auto p-8">
+    <h1 class="text-3xl font-bold mb-6">入侵警报</h1>
+    <!-- 搜索框 -->
+    <div class="mb-6">
+        <form action="{% url 'alerts' %}" method="get">
+            <input type="text" name="search" placeholder="搜索源IP、目标IP或入侵类型" value="{{ search_query }}"
+                   class="border border-gray-300 p-2 rounded-md w-1/2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <button type="submit" class="px-3 py-1 bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white font-medium rounded-md transform transition-all duration-200 hover:scale-[1.02] active:scale-95">搜索</button>
+        </form>
+    </div>
+    <!-- 切换按钮 -->
+    <div class="mb-6">
+        <label class="flex items-center space-x-2">
+            <span class="text-gray-700">自动阻止警报 IP</span>
+            <div class="relative inline-block w-10 h-5 select-none">
+                <input type="checkbox" id="auto-block-toggle" 
+                       class="absolute opacity-0 w-0 h-0 cursor-pointer" disabled="false" />
+                <label for="auto-block-toggle" 
+                       class="block h-5 w-10 bg-gray-300 rounded-full cursor-pointer transition-colors duration-200 ease-in-out peer-checked:bg-blue-500 peer-disabled:bg-gray-400">
+                    <span class="absolute left-1 top-1 w-3.5 h-3.5 bg-white rounded-full transition-transform duration-200 ease-in-out peer-checked:translate-x-5 peer-disabled:bg-gray-200"></span>
+                </label>
+            </div>
+        </label>
+    </div>
+    <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
+    <ul class="alert-list space-y-4">
+        {% for alert in page_obj %}
+        <li class="alert-item bg-white p-4 rounded-lg shadow-md" data-temp-filename="{{ alert.temp_filename|default:'' }}" data-id="{{ alert.id }}">
+            <h3 class="text-lg font-semibold">警报时间：{{ alert.timestamp|date:"Y年m月d日 H:i:s" }}</h3>
+            <p><strong>入侵类型：</strong>{{ alert.result }} (风险级别: {{ alert.risk_level|capfirst }}, 风险评分: {{ alert.risk_score }}, 预测概率: {{ alert.prediction_probability|floatformat:2 }})</p>
+            <p>
+                <strong>源 IP：</strong>{{ alert.src_ip }} 
+                <a href="{% url 'block_ip' ip_address=alert.src_ip %}" 
+                   class="px-3 py-1 bg-gradient-to-r from-red-500 to-red-600 hover:from-red-600 hover:to-red-700 text-white font-medium rounded-md transform transition-all duration-200 hover:scale-[1.02] active:scale-95">
+                    手动阻止该 IP
+                </a>
+                <button onclick="sendManualNotification('{{ alert.src_ip }}')" 
+                        class="px-3 py-1 bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 text-white font-medium rounded-md transform transition-all duration-200 hover:scale-[1.02] active:scale-95 ml-2">
+                    手动发送邮件
+                </button>
+                <button onclick="deleteRecord('abnormal', {{ alert.id }}, this)" 
+                        class="px-3 py-1 bg-gradient-to-r from-gray-500 to-gray-600 hover:from-gray-600 hover:to-gray-700 text-white font-medium rounded-md transform transition-all duration-200 hover:scale-[1.02] active:scale-95 ml-2">
+                    删除
+                </button>
+                <span class="file-action ml-2"></span>
+            </p>
+            <p><strong>目标 IP：</strong>{{ alert.dst_ip }}</p>
+        </li>
+        {% endfor %}
+    </ul>
+    <!-- 分页导航 -->
+    <div class="mt-6">
+        <span class="step-links flex space-x-2">
+            {% if page_obj.has_previous %}
+                <a href="?page=1&search={{ search_query }}" class="px-3 py-1 bg-gradient-to-r from-gray-300 to-gray-400 hover:from-gray-400 hover:to-gray-500 text-white font-medium rounded-md transform transition-all duration-200 hover:scale-[1.02] active:scale-95">« 第一页</a>
+                <a href="?page={{ page_obj.previous_page_number }}&search={{ search_query }}" class="px-3 py-1 bg-gradient-to-r from-gray-300 to-gray-400 hover:from-gray-400 hover:to-gray-500 text-white font-medium rounded-md transform transition-all duration-200 hover:scale-[1.02] active:scale-95">上一页</a>
+            {% endif %}
+            <span class="current text-gray-700">
+                第 {{ page_obj.number }} 页，共 {{ page_obj.paginator.num_pages }} 页。
+            </span>
+            {% if page_obj.has_next %}
+                <a href="?page={{ page_obj.next_page_number }}&search={{ search_query }}" class="px-3 py-1 bg-gradient-to-r from-gray-300 to-gray-400 hover:from-gray-400 hover:to-gray-500 text-white font-medium rounded-md transform transition-all duration-200 hover:scale-[1.02] active:scale-95">下一页</a>
+                <a href="?page={{ page_obj.paginator.num_pages }}&search={{ search_query }}" class="px-3 py-1 bg-gradient-to-r from-gray-300 to-gray-400 hover:from-gray-400 hover:to-gray-500 text-white font-medium rounded-md transform transition-all duration-200 hover:scale-[1.02] active:scale-95">最后一页 »</a>
+            {% endif %}
+        </span>
+    </div>
+</main>
+<style>
+    input:checked + label {
+        background-color: #3b82f6;
+    }
+    input:checked + label span {
+        transform: translateX(1.25rem);
+    }
+    input:disabled + label {
+        background-color: #9ca3af;
+        cursor: not-allowed;
+    }
+    input:disabled + label span {
+        background-color: #e5e7eb;
+    }
+    .alert-item {
+        transition: transform 0.2s ease-in-out;
+    }
+    .alert-item:hover {
+        transform: scale(1.02);
+    }
+</style>
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const checkbox = document.getElementById('auto-block-toggle');
+        const csrftoken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+
+        // 检查文件存在性
+        function checkFileExists(url, callback) {
+            var xhr = new XMLHttpRequest();
+            xhr.open('HEAD', url, true);
+            xhr.onreadystatechange = function () {
+                if (xhr.readyState == 4) {
+                    callback(xhr.status == 200);
+                }
+            };
+            xhr.send(null);
+        }
+
+        // 打开文件
+        function openFile(url) {
+            window.open(url, '_blank');
+        }
+
+        // 为每条警报检查文件
+        const alertItems = document.querySelectorAll('.alert-item');
+        alertItems.forEach(item => {
+            const tempFilename = item.getAttribute('data-temp-filename');
+            if (tempFilename) {
+                const fileUrl = '/warning_files/' + encodeURIComponent(tempFilename);
+                checkFileExists(fileUrl, exists => {
+                    if (exists) {
+                        const button = document.createElement('button');
+                        button.innerText = '下载文件';
+                        button.className = 'px-3 py-1 bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white font-medium rounded-md transform transition-all duration-200 hover:scale-[1.02] active:scale-95';
+                        button.onclick = () => openFile(fileUrl);
+                        item.querySelector('.file-action').appendChild(button);
+                    } else {
+                        console.log(`文件不存在: ${fileUrl}`);
+                    }
+                });
+            } else {
+                console.log('无 temp_filename，跳过文件检查');
+            }
+        });
+
+        // 自动阻止切换逻辑
+        fetch('{% url "get_auto_block_status" %}')
+            .then(response => {
+                if (!response.ok) throw new Error('获取状态失败');
+                return response.json();
+            })
+            .then(data => {
+                checkbox.checked = data.auto_block_enabled;
+                checkbox.disabled = false;
+            })
+            .catch(error => {
+                console.error('获取状态出错:', error);
+                alert('无法加载自动阻止状态，请稍后重试');
+                checkbox.disabled = true;
+            });
+
+        checkbox.addEventListener('change', () => {
+            const isChecked = checkbox.checked;
+            checkbox.disabled = true;
+            fetch('{% url "toggle_auto_block" %}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrftoken
+                },
+                body: JSON.stringify({ auto_block: isChecked })
+            })
+            .then(response => {
+                if (!response.ok) throw new Error('切换状态失败');
+                return response.json();
+            })
+            .then(data => {
+                checkbox.checked = data.auto_block_enabled;
+                checkbox.disabled = false;
+            })
+            .catch(error => {
+                console.error('切换状态出错:', error);
+                alert('无法切换自动阻止状态，请稍后重试');
+                checkbox.checked = !isChecked;
+                checkbox.disabled = false;
+            });
+        });
+    });
+
+    function sendManualNotification(ip) {
+        const csrftoken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+        console.log(`发起邮件通知: ip=${ip}`);
+        fetch('{% url "send_manual_notification" %}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': csrftoken
+            },
+            body: JSON.stringify({ ip_address: ip })
+        })
+        .then(response => {
+            console.log(`邮件通知响应状态: ${response.status}`);
+            if (!response.ok) throw new Error('发送邮件失败');
+            return response.json();
+        })
+        .then(data => {
+            console.log('邮件通知成功:', data);
+            alert(data.message);
+        })
+        .catch(error => {
+            console.error('发送邮件出错:', error);
+            alert('无法发送邮件，请稍后重试');
+        });
+    }
+
+    function deleteRecord(model, id, button) {
+        if (!confirm('确定要删除这条记录吗？')) return;
+        const csrftoken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+        console.log(`发起删除请求: model=${model}, id=${id}`);
+        fetch(`/delete_record/${model}/${id}/`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': csrftoken
+            }
+        })
+        .then(response => {
+            console.log(`删除响应状态: ${response.status}`);
+            if (!response.ok) throw new Error(`删除记录失败: ${response.statusText}`);
+            return response.json();
+        })
+        .then(data => {
+            console.log('删除成功:', data);
+            alert(data.message);
+            button.closest('.alert-item').remove();
+        })
+        .catch(error => {
+            console.error('删除记录出错:', error);
+            alert('无法删除记录，请稍后重试');
+        });
+    }
+</script>
+{% endblock %}

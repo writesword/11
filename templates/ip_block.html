@@ -1,0 +1,131 @@
+{% extends 'base.html' %}
+
+{% block title %}IP限制管理{% endblock %}
+
+{% block content %}
+<div class="container mx-auto px-4 py-8 max-w-3xl">
+    <h1 class="text-3xl font-bold text-gray-800 mb-6">IP访问限制</h1>
+
+    <!-- 搜索框 -->
+    <div class="mb-6">
+        <form method="get" class="flex space-x-2">
+            <input type="text" 
+                   class="block w-full px-4 py-3 text-gray-700 rounded-xl border-2 border-gray-200 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-all placeholder-gray-400" 
+                   name="search" 
+                   placeholder="搜索 IP 地址"
+                   value="{{ search_query }}">
+            <button type="submit" 
+                    class="px-4 py-2 bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white font-medium rounded-md">
+                搜索
+            </button>
+        </form>
+    </div>
+
+    <!-- Button to open Add IP modal -->
+    <div class="mb-6">
+        <button type="button" onclick="openAddIPModal()"
+            class="px-4 py-2 bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white font-medium rounded-xl shadow-md transform transition-all duration-200 hover:scale-[1.02] active:scale-95">
+            <div class="flex items-center justify-center space-x-2">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+                </svg>
+                <span>添加封禁IP</span>
+            </div>
+        </button>
+    </div>
+
+    <!-- Blocked IP List -->
+    <h3 class="text-xl font-semibold text-gray-700 mb-4">当前阻止的IP列表</h3>
+    <ul class="space-y-4">
+        {% for ip in page_obj %}
+        <li class="bg-white p-4 rounded-lg shadow-md flex justify-between items-center">
+            <div>
+                <span class="font-medium text-gray-800">{{ ip.ip_address }}</span>
+                <span class="text-gray-500 ml-2">{{ ip.reason|default:"无原因" }}</span>
+            </div>
+            <a href="{% url 'unblock_ip' ip.ip_address %}" 
+               class="px-3 py-1 bg-gradient-to-r from-yellow-500 to-yellow-600 hover:from-yellow-600 hover:to-yellow-700 text-white font-medium rounded-md transform transition-all duration-200 hover:scale-[1.02] active:scale-95">
+                解除阻止
+            </a>
+        </li>
+        {% empty %}
+        <li class="bg-white p-4 rounded-lg shadow-md text-gray-500">当前没有阻止任何IP</li>
+        {% endfor %}
+    </ul>
+
+    <!-- 分页导航 -->
+    {% if page_obj.has_other_pages %}
+    <div class="flex justify-center space-x-2 mt-6">
+        {% if page_obj.has_previous %}
+        <a href="?page=1&search={{ search_query }}" class="px-3 py-1 bg-gray-200 hover:bg-gray-300 text-gray-600 font-medium rounded-md">首页</a>
+        <a href="?page={{ page_obj.previous_page_number }}&search={{ search_query }}" class="px-3 py-1 bg-gray-200 hover:bg-gray-300 text-gray-600 font-medium rounded-md">上一页</a>
+        {% endif %}
+
+        {% for num in page_obj.paginator.page_range %}
+        {% if page_obj.number == num %}
+        <span class="px-3 py-1 bg-blue-500 text-white font-medium rounded-md">{{ num }}</span>
+        {% elif num > page_obj.number|add:'-3' and num < page_obj.number|add:'3' %}
+        <a href="?page={{ num }}&search={{ search_query }}" class="px-3 py-1 bg-gray-200 hover:bg-gray-300 text-gray-600 font-medium rounded-md">{{ num }}</a>
+        {% endif %}
+        {% endfor %}
+
+        {% if page_obj.has_next %}
+        <a href="?page={{ page_obj.next_page_number }}&search={{ search_query }}" class="px-3 py-1 bg-gray-200 hover:bg-gray-300 text-gray-600 font-medium rounded-md">下一页</a>
+        <a href="?page={{ page_obj.paginator.num_pages }}&search={{ search_query }}" class="px-3 py-1 bg-gray-200 hover:bg-gray-300 text-gray-600 font-medium rounded-md">尾页</a>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+
+<!-- Add IP Modal -->
+<div id="add-ip-modal" class="fixed inset-0 bg-gray-500 bg-opacity-75 hidden justify-center items-center">
+    <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-8 max-w-md w-full">
+        <h2 class="text-xl font-bold text-gray-800 mb-6">添加封禁IP</h2>
+        <form method="post">
+            {% csrf_token %}
+            {{ form.non_field_errors }}
+            
+            <div class="mb-4">
+                <label class="block text-sm font-medium text-gray-600">阻止IP地址</label>
+                {{ form.ip_address.errors }}
+                <input type="text" 
+                       class="mt-1 block w-full px-4 py-3 text-gray-700 rounded-xl border-2 border-gray-200 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-all placeholder-gray-400" 
+                       name="ip_address" 
+                       placeholder="例如：192.168.1.1">
+            </div>
+            
+            <div class="mb-6">
+                <label class="block text-sm font-medium text-gray-600">阻止原因（可选）</label>
+                {{ form.reason.errors }}
+                <input type="text" 
+                       class="mt-1 block w-full px-4 py-3 text-gray-700 rounded-xl border-2 border-gray-200 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-all placeholder-gray-400" 
+                       name="reason" 
+                       placeholder="例如：恶意扫描">
+            </div>
+            
+            <div class="flex justify-end space-x-4">
+                <button type="button" onclick="closeAddIPModal()" 
+                        class="px-4 py-2 bg-gray-200 hover:bg-gray-300 text-gray-600 font-medium rounded-md">
+                    取消
+                </button>
+                <button type="submit" 
+                        class="px-4 py-2 bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white font-medium rounded-md">
+                    添加到阻止列表
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    // Open Add IP Modal
+    function openAddIPModal() {
+        document.getElementById('add-ip-modal').classList.remove('hidden');
+    }
+
+    // Close Add IP Modal
+    function closeAddIPModal() {
+        document.getElementById('add-ip-modal').classList.add('hidden');
+    }
+</script>
+{% endblock %}

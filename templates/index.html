@@ -1,0 +1,201 @@
+{% extends 'base.html' %}
+{% block title %}首页{% endblock %}
+
+{% block content %}
+<body class="bg-gray-50">
+    <div class="container mx-auto px-4 py-8 max-w-3xl">
+        <!-- 标题区域 -->
+        <div class="mb-10 text-center space-y-2">
+            <h1 class="text-4xl font-bold text-gray-800 font-[Poppins] tracking-tight">网络流量监控系统</h1>
+        </div>
+
+        <!-- 操作按钮 -->
+        <div class="flex justify-center mb-8">
+            <button type="button" id="toggle-monitoring-btn" onclick="toggleMonitoring()"
+                class="px-8 py-4 bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white font-medium rounded-xl shadow-md transform transition-all duration-200 hover:scale-[1.02] active:scale-95">
+                <div class="flex items-center justify-center space-x-2">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                    </svg>
+                    <span>{% if monitoring_enabled %}停止监控{% else %}启动监控{% endif %}</span>
+                </div>
+            </button>
+        </div>
+
+        <!-- 设置按钮 -->
+        <div class="flex justify-end mb-4">
+            <button type="button" id="settings-btn" onclick="openSettingsModal()"
+                class="px-4 py-2 bg-gray-200 hover:bg-gray-300 text-gray-600 font-medium rounded-md">
+                设置
+            </button>
+        </div>
+
+        <!-- 状态指示 -->
+        <div class="text-sm text-gray-500 flex items-center justify-center space-x-1.5">
+            <div class="w-2 h-2 rounded-full {% if monitoring_enabled %}bg-green-400{% else %}bg-gray-400{% endif %}"></div>
+            <span>当前状态：{% if monitoring_enabled %}运行中{% else %}已停止{% endif %}</span>
+        </div>
+
+        <!-- 设置模态框 -->
+        <div id="settings-modal" class="fixed inset-0 bg-gray-500 bg-opacity-75 hidden justify-center items-center">
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-8 max-w-md w-full">
+                <h2 class="text-xl font-bold text-gray-800 mb-6">参数设置</h2>
+                <form id="settings-form" method="post" action="{% url 'toggle_monitoring' %}">
+                    {% csrf_token %}
+                    <!-- 参数设置区域 -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-8 mb-8">
+                        <!-- 非活动超时时间 -->
+                        <div class="space-y-3">
+                            <label class="block text-sm font-medium text-gray-600 tracking-wide">
+                                非活动超时时间
+                                <span class="text-gray-400 ml-1">(秒)</span>
+                            </label>
+                            <div class="relative">
+                                <input
+                                    type="number"
+                                    id="inactive_timeout"
+                                    name="inactive_timeout"
+                                    placeholder="可选，默认 120"
+                                    class="w-full px-4 py-3 text-gray-700 rounded-xl border-2 border-gray-200 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-all placeholder-gray-400"
+                                    min="0"
+                                    max="65535"
+                                >
+                                <div class="absolute inset-y-0 right-4 flex items-center">
+                                </div>
+                            </div>
+                            <p class="text-xs text-gray-400 mt-1.5">留空将使用默认值</p>
+                        </div>
+
+                        <!-- 最大组数量 -->
+                        <div class="space-y-3">
+                            <label class="block text-sm font-medium text-gray-600 tracking-wide">
+                                最大组数量
+                                <span class="text-gray-400 ml-1">(组)</span>
+                            </label>
+                            <div class="relative">
+                                <input
+                                    type="number"
+                                    id="max_groups"
+                                    name="max_groups"
+                                    placeholder="可选，默认 10000"
+                                    class="w-full px-4 py-3 text-gray-700 rounded-xl border-2 border-gray-200 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-all placeholder-gray-400"
+                                    min="1"
+                                    max="65535"
+                                >
+                            </div>
+                            <p class="text-xs text-gray-400 mt-1.5">留空将使用默认值</p>
+                        </div>
+
+                        <!-- 监控端口 -->
+                        <div class="space-y-3 col-span-2">
+                            <label class="block text-sm font-medium text-gray-600 tracking-wide">
+                                监控端口
+                                <span class="text-gray-400 ml-1">(多个端口用逗号分隔，默认全部监控)</span>
+                            </label>
+                            <div class="relative">
+                                <input
+                                    type="text"
+                                    id="monitor_ports"
+                                    name="monitor_ports"
+                                    placeholder="可选，默认全部监控"
+                                    class="w-full px-4 py-3 text-gray-700 rounded-xl border-2 border-gray-200 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-all placeholder-gray-400"
+                                >
+                            </div>
+                            <p class="text-xs text-gray-400 mt-1.5">留空将监控所有端口</p>
+                        </div>
+
+                        <!-- 监控适配器 -->
+                        <div class="space-y-3 col-span-2">
+                            <label class="block text-sm font-medium text-gray-600 tracking-wide">
+                                监控适配器
+                            </label>
+                            <select id="interface" name="interface" class="w-full px-4 py-3 text-gray-700 rounded-xl border-2 border-gray-200 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-all placeholder-gray-400">
+                                {% for interface in interfaces %}
+                                    <option value="{{ interface }}">{{ interface }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- 操作按钮 -->
+                    <div class="flex justify-end space-x-4">
+                        <button type="button" onclick="closeSettingsModal()"
+                            class="px-4 py-2 bg-gray-200 hover:bg-gray-300 text-gray-600 font-medium rounded-md">
+                            取消
+                        </button>
+                        <button type="submit"
+                            class="px-4 py-2 bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white font-medium rounded-md">
+                            保存设置
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 打开设置模态框
+        function openSettingsModal() {
+            document.getElementById('settings-modal').classList.remove('hidden');
+            // 加载上一次的设置
+            const inactiveTimeout = localStorage.getItem('inactive_timeout');
+            const maxGroups = localStorage.getItem('max_groups');
+            const monitorPorts = localStorage.getItem('monitor_ports');
+            const interface = localStorage.getItem('interface');
+            if (inactiveTimeout) {
+                document.getElementById('inactive_timeout').value = inactiveTimeout;
+            }
+            if (maxGroups) {
+                document.getElementById('max_groups').value = maxGroups;
+            }
+            if (monitorPorts) {
+                document.getElementById('monitor_ports').value = monitorPorts;
+            }
+            if (interface) {
+                document.getElementById('interface').value = interface;
+            }
+        }
+
+        // 关闭设置模态框
+        function closeSettingsModal() {
+            document.getElementById('settings-modal').classList.add('hidden');
+        }
+
+        // 切换监控状态
+        function toggleMonitoring() {
+            const form = document.createElement('form');
+            form.method = 'post';
+            form.action = "{% url 'toggle_monitoring' %}";
+            const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]').value;
+            const csrfInput = document.createElement('input');
+            csrfInput.type = 'hidden';
+            csrfInput.name = 'csrfmiddlewaretoken';
+            csrfInput.value = csrfToken;
+            form.appendChild(csrfInput);
+            document.body.appendChild(form);
+            form.submit();
+        }
+
+        // 保存设置到本地存储
+        const settingsForm = document.getElementById('settings-form');
+        settingsForm.addEventListener('submit', function(event) {
+            const inactiveTimeout = document.getElementById('inactive_timeout').value;
+            const maxGroups = document.getElementById('max_groups').value;
+            const monitorPorts = document.getElementById('monitor_ports').value;
+            const interface = document.getElementById('interface').value;
+            if (inactiveTimeout) {
+                localStorage.setItem('inactive_timeout', inactiveTimeout);
+            }
+            if (maxGroups) {
+                localStorage.setItem('max_groups', maxGroups);
+            }
+            if (monitorPorts) {
+                localStorage.setItem('monitor_ports', monitorPorts);
+            }
+            if (interface) {
+                localStorage.setItem('interface', interface);
+            }
+        });
+    </script>
+</body>
+{% endblock %}

@@ -1,0 +1,205 @@
+{% extends 'base.html' %}
+
+{% block title %}流量分析{% endblock %}
+
+{% block content %}
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>流量分析</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css">
+    <script>
+        function checkFileExists(url, callback) {
+            var xhr = new XMLHttpRequest();
+            xhr.open('HEAD', url, true);
+            xhr.onreadystatechange = function () {
+                if (xhr.readyState == 4) {
+                    callback(xhr.status == 200);
+                }
+            };
+            xhr.send(null);
+        }
+
+        function openFile(url) {
+            window.open(url, '_blank');
+        }
+
+        function deleteRecord(model, id, button) {
+            if (!confirm('确定要删除这条记录吗？')) return;
+            const csrftoken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+            console.log(`发起删除请求: model=${model}, id=${id}`);
+            fetch(`/delete_record/${model}/${id}/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrftoken
+                }
+            })
+           .then(response => {
+                console.log(`删除响应状态: ${response.status}`);
+                if (!response.ok) throw new Error(`删除记录失败: ${response.statusText}`);
+                return response.json();
+            })
+           .then(data => {
+                console.log('删除成功:', data);
+                alert(data.message);
+                button.closest('.traffic-row').remove();
+            })
+           .catch(error => {
+                console.error('删除记录出错:', error);
+                alert('无法删除记录，请稍后重试');
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+            var rows = document.querySelectorAll('.traffic-row');
+            rows.forEach(function (row) {
+                var tempFilename = row.getAttribute('data-temp-filename');
+                var isAbnormal = row.getAttribute('data-is-abnormal') === 'true';
+                var actions = row.querySelector('.actions');
+                if (tempFilename) {
+                    var fileUrl = isAbnormal ? 
+                        '/warning_files/' + encodeURIComponent(tempFilename) :
+                        '/temp_files/' + encodeURIComponent(tempFilename);
+                    checkFileExists(fileUrl, function (exists) {
+                        if (exists) {
+                            var button = document.createElement('button');
+                            button.innerText = '下载文件';
+                            button.className = 'bg-blue-500 text-white p-1 rounded hover:bg-blue-600 mr-2';
+                            button.onclick = function () {
+                                openFile(fileUrl);
+                            };
+                            actions.appendChild(button);
+                        } else {
+                            console.log(`文件不存在: ${fileUrl}`);
+                        }
+                    });
+                } else {
+                    console.log('无 temp_filename，跳过文件检查');
+                }
+            });
+        });
+
+        function showProgressModal() {
+            var modal = document.getElementById('progress-modal');
+            modal.style.display = 'block';
+            var stepText = document.getElementById('step-text');
+
+            var interval = setInterval(function() {
+                fetch('/get_processing_step/')
+               .then(response => response.json())
+               .then(data => {
+                    var step = data.step;
+                    stepText.textContent = step;
+
+                    if (step.includes('处理完成')) {
+                        clearInterval(interval);
+                        setTimeout(function() {
+                            modal.style.display = 'none';
+                        }, 1000);
+                    }
+                });
+            }, 1000);
+        }
+
+        document.querySelector('form[action="{% url 'upload_pcap' %}"]').addEventListener('submit', function(event) {
+            showProgressModal();
+        });
+    </script>
+    <style>
+        #progress-modal {
+            display: none;
+            position: fixed;
+            z-index: 1;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: rgba(0,0,0,0.4);
+        }
+
+        .modal-content {
+            background-color: #fefefe;
+            margin: 15% auto;
+            padding: 20px;
+            border: 1px solid #888;
+            width: 80%;
+            text-align: center;
+        }
+    </style>
+</head>
+
+<body class="bg-gray-100">
+    <div class="container mx-auto p-8">
+        <h1 class="text-3xl font-bold mb-4">流量分析</h1>
+        <!-- 添加上传表单 -->
+        <form class="mb-4" method="post" enctype="multipart/form-data" action="{% url 'upload_pcap' %}">
+            {% csrf_token %}
+            <input type="file" name="pcap_file" accept=".pcap" required class="border border-gray-300 p-2 mr-2 rounded">
+            <button type="submit" class="bg-blue-500 text-white p-2 rounded hover:bg-blue-600">上传并分析</button>
+        </form>
+        <form class="mb-4" method="get">
+            {% csrf_token %}
+            <input type="text" name="search" placeholder="搜索源IP、目的IP、协议、结果" value="{{ search_query }}"
+                   class="border border-gray-300 p-2 mr-2 rounded">
+            <button type="submit" class="bg-blue-500 text-white p-2 rounded hover:bg-blue-600">搜索</button>
+        </form>
+        <table class="table-auto w-full border-collapse border border-gray-300">
+            <thead>
+                <tr class="bg-gray-200">
+                    <th class="border border-gray-300 p-2">源 IP</th>
+                    <th class="border border-gray-300 p-2">目的 IP</th>
+                    <th class="border border-gray-300 p-2">协议</th>
+                    <th class="border border-gray-300 p-2">目的端口</th>
+                    <th class="border border-gray-300 p-2">结果</th>
+                    <th class="border border-gray-300 p-2">时间戳</th>
+                    <th class="border border-gray-300 p-2">是否异常</th>
+                    <th class="border border-gray-300 p-2">操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for traffic in traffic_data %}
+                <tr class="traffic-row" data-temp-filename="{{ traffic.temp_filename|default:'' }}" data-is-abnormal="{{ traffic.is_abnormal }}" data-id="{{ traffic.id }}">
+                    <td class="border border-gray-300 p-2">{{ traffic.src_ip }}</td>
+                    <td class="border border-gray-300 p-2">{{ traffic.dst_ip }}</td>
+                    <td class="border border-gray-300 p-2">{{ traffic.proto }}</td>
+                    <td class="border border-gray-300 p-2">{{ traffic.dst_port }}</td>
+                    <td class="border border-gray-300 p-2">{{ traffic.result }}</td>
+                    <td class="border border-gray-300 p-2">{{ traffic.timestamp|date:"Y年m月d日 H:i:s" }}</td>
+                    <td class="border border-gray-300 p-2">{% if traffic.is_abnormal %}是{% else %}否{% endif %}</td>
+                    <td class="border border-gray-300 p-2 actions">
+                        <button onclick="deleteRecord('{% if traffic.is_abnormal %}abnormal{% else %}normal{% endif %}', {{ traffic.id }}, this)"
+                                class="bg-gray-500 text-white p-1 rounded hover:bg-gray-600">删除</button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <div class="mt-4">
+            <span class="step-links">
+                {% if traffic_data.has_previous %}
+                    <a href="?page=1&search={{ search_query }}" class="bg-blue-500 text-white p-2 mr-2 rounded hover:bg-blue-600">首页</a>
+                    <a href="?page={{ traffic_data.previous_page_number }}&search={{ search_query }}"
+                       class="bg-blue-500 text-white p-2 mr-2 rounded hover:bg-blue-600">上一页</a>
+                {% endif %}
+                <span class="current">
+                    第 {{ traffic_data.number }} 页，共 {{ traffic_data.paginator.num_pages }} 页。
+                </span>
+                {% if traffic_data.has_next %}
+                    <a href="?page={{ traffic_data.next_page_number }}&search={{ search_query }}"
+                       class="bg-blue-500 text-white p-2 mr-2 rounded hover:bg-blue-600">下一页</a>
+                    <a href="?page={{ traffic_data.paginator.num_pages }}&search={{ search_query }}"
+                       class="bg-blue-500 text-white p-2 rounded hover:bg-blue-600">尾页</a>
+                {% endif %}
+            </span>
+        </div>
+    </div>
+    <div id="progress-modal">
+        <div class="modal-content">
+            <h2>处理步骤</h2>
+            <p id="step-text"></p>
+        </div>
+    </div>
+</body>
+{% endblock %}

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>添加新用户</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 flex justify-center items-center h-screen">
+    <div class="bg-white p-8 rounded-lg shadow-md w-full max-w-md">
+        <h2 class="text-2xl font-bold mb-6 text-center">添加新用户</h2>
+        <form method="post">
+            {% csrf_token %}
+            <div class="mb-4">
+                <label for="username" class="block text-gray-700 text-sm font-bold mb-2">用户名:</label>
+                <input type="text" id="username" name="username" class="border rounded w-full py-2 px-3" required>
+                <p class="text-gray-600 text-xs italic mt-1">不超过150个字符，仅限字母、数字和@/./+/-/_。</p>
+            </div>
+            <div class="mb-4">
+                <label for="email" class="block text-gray-700 text-sm font-bold mb-2">邮箱:</label>
+                <input type="email" id="email" name="email" class="border rounded w-full py-2 px-3" required>
+                <p class="text-gray-600 text-xs italic mt-1">请输入有效的邮箱地址。</p>
+            </div>
+            <div class="mb-4">
+                <label for="password1" class="block text-gray-700 text-sm font-bold mb-2">密码:</label>
+                <input type="password" id="password1" name="password1" class="border rounded w-full py-2 px-3" required>
+                <p class="text-gray-600 text-xs italic mt-1">至少8个字符，不能完全是数字。</p>
+            </div>
+            <div class="mb-6">
+                <label for="password2" class="block text-gray-700 text-sm font-bold mb-2">确认密码:</label>
+                <input type="password" id="password2" name="password2" class="border rounded w-full py-2 px-3" required>
+                <p class="text-gray-600 text-xs italic mt-1">再次输入密码以验证。</p>
+            </div>
+            <div class="flex justify-center">
+                <button class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded" type="submit">
+                    添加用户
+                </button>
+            </div>
+        </form>
+    </div>
+</body>
+</html>
